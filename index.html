@@ -456,6 +456,14 @@
         let showAllHistory = false;
         let cachedHistoryBets = [];
 
+        const TODAY_HANDICAP_WRITEUPS = {
+            "2026-12-17": {
+                "Dallas Stars": "Puck drop is set for 8:00 PM EST at Rogers Place in Edmonton. Edmonton enters with the stronger overall record at 24-8-4, while Dallas (20-10-2) is priced near even money (-102) with top-six scoring options including Jason Robertson, Roope Hintz, and Arttu Hyry alongside line one with Wyatt Johnston, Justin Hryckowian, and Mikko Rantanen, backed by Miro Heiskanen, Esa Lindell, Thomas Harley, and Jake Oettinger. Edmonton starts Devon Levi in goal and brings Matt Savoie back on the fourth line after missing the first 36 games, with Zach Hyman, Frederik Andersen, Trent Frederic, and Filip Hallander on the injury report and Justin Brazeau scratched; Dallas is missing Matt Duchene, Radek Faksa, Lian Bichsel, and Tyler Myers.",
+                "Indiana Pacers": "Tipoff is set for 7:00 PM EST at Gainbridge Fieldhouse in Indianapolis. Backing Indiana as a home underdog (+113) leans on recent form and opposing availability: the Pacers have won five of their last six games even while Tyrese Haliburton has missed time or played limited minutes, whereas Portland enters on a four-game losing streak averaging 102.0 PPG, has failed to cover in seven straight contests, and has seen its effective field-goal percentage dip from 53.0% on the season to 49.1% over its last three games with backcourt and wing absences including Damian Lillard and Jrue Holiday.",
+                "Los Angeles Kings": "Puck drop is set for 7:00 PM EST at PPG Paints Arena in Pittsburgh. Los Angeles is priced at +102 on the road to wrap up its season series in Pittsburgh after dropping three straight games—including a 5-2 home loss to the Penguins in November—bringing Alex Turcotte back into the bottom six with a clean injury report while Sidney Crosby carries six goals and nine points over his last seven games against LA. Both clubs rank top four in 5v5 expected goal suppression over the past three weeks, with Artemi Panarin and Adrian Kempe leading LA's top line against a Pittsburgh group missing Ryan Graves, Elmer Soderblom, Egor Chinakhov, Trevor van Riemsdyk, and Blake Lizotte."
+            }
+        };
+
         function setTextIfExists(id, text) {
             const el = document.getElementById(id);
             if (el) el.innerText = text;
@@ -474,6 +482,16 @@
             const d = parts.find(p => p.type === 'day').value;
             const y = parts.find(p => p.type === 'year').value;
             return `${y}-${m}-${d}`;
+        }
+
+        function getTodayHandicapWriteup(selection) {
+            const todayStr = getTodayStrET();
+            const dayMap = TODAY_HANDICAP_WRITEUPS[todayStr];
+            if (!dayMap || !selection) return '';
+            const cleanSelection = selection.replace(/\([+-]?\d+\)/g, '').replace(/^Pick:\s*/i, '').trim();
+            if (dayMap[cleanSelection]) return dayMap[cleanSelection];
+            const matchedTeam = Object.keys(dayMap).find(team => cleanSelection.includes(team));
+            return matchedTeam ? dayMap[matchedTeam] : '';
         }
 
         function calculateImpliedProb(oddsStr) {
@@ -531,6 +549,10 @@
         }
 
         function generateDetailedRationale(sport, matchup, selection, oddsStr, isCut, handicapText = '') {
+            const todayWriteup = getTodayHandicapWriteup(selection);
+            if (todayWriteup) {
+                return `<strong>Handicap Writeup:</strong> ${todayWriteup}`;
+            }
             if (handicapText) {
                 return `<strong>Handicap Writeup:</strong> ${handicapText}`;
             }
