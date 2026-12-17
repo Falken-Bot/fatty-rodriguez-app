@@ -164,6 +164,18 @@ def filter_games_for_today(events):
 
     return today_games
 
+def extract_competitor_record(competitor):
+    records = competitor.get("records") or []
+    for rec in records:
+        name = (rec.get("name") or rec.get("type") or "").lower()
+        summary = rec.get("summary")
+        if summary and ("overall" in name or "total" in name or name == ""):
+            return summary
+    for rec in records:
+        if rec.get("summary"):
+            return rec.get("summary")
+    return ""
+
 def extract_even_money_candidates(events, sport_key):
     candidates = []
     sport_name = SPORT_DISPLAY_NAMES.get(sport_key, sport_key.upper())
@@ -181,12 +193,16 @@ def extract_even_money_candidates(events, sport_key):
             continue
 
         home_team, away_team = None, None
+        home_record, away_record = "", ""
         for c in competitors:
             team_name = c.get("team", {}).get("displayName")
+            rec_summary = extract_competitor_record(c)
             if c.get("homeAway") == "home":
                 home_team = team_name
+                home_record = rec_summary
             else:
                 away_team = team_name
+                away_record = rec_summary
 
         if not home_team or not away_team:
             continue
@@ -240,14 +256,19 @@ def extract_even_money_candidates(events, sport_key):
         if -130 <= home_odds <= 130:
             dist_home = abs(home_odds - 100) if home_odds > 0 else abs(abs(home_odds) - 100)
             candidates.append({
+                "event_id": event_id,
                 "sport_key": sport_key,
                 "sport_name": sport_name,
                 "matchup": matchup_str,
                 "home_team": home_team,
                 "away_team": away_team,
+                "home_record": home_record,
+                "away_record": away_record,
                 "home_odds": home_odds,
                 "away_odds": away_odds,
                 "selected_team": home_team,
+                "selected_record": home_record,
+                "opponent_record": away_record,
                 "selected_odds": f"+{home_odds}" if home_odds > 0 else str(home_odds),
                 "odds_val": home_odds,
                 "even_distance": dist_home
@@ -256,14 +277,19 @@ def extract_even_money_candidates(events, sport_key):
         if -130 <= away_odds <= 130:
             dist_away = abs(away_odds - 100) if away_odds > 0 else abs(abs(away_odds) - 100)
             candidates.append({
+                "event_id": event_id,
                 "sport_key": sport_key,
                 "sport_name": sport_name,
                 "matchup": matchup_str,
                 "home_team": home_team,
                 "away_team": away_team,
+                "home_record": home_record,
+                "away_record": away_record,
                 "home_odds": home_odds,
                 "away_odds": away_odds,
                 "selected_team": away_team,
+                "selected_record": away_record,
+                "opponent_record": home_record,
                 "selected_odds": f"+{away_odds}" if away_odds > 0 else str(away_odds),
                 "odds_val": away_odds,
                 "even_distance": dist_away
@@ -286,7 +312,76 @@ def run_head_to_head_metrics(candidate):
     candidate["metric_score"] = round(score, 2)
     return candidate
 
-def save_parlay_to_supabase(leg1, leg2, dropped_leg):
+def fetch_summary_handicap_bits(sport_key, event_id, team_name):
+    path_info = ESPN_SUMMARY_PATHS.get(sport_key)
+    if not path_info or not event_id:
+        return []
+
+    sport_p, league_p = path_info
+    url = f"https://site.api.espn.com/apis/site/v2/sports/{sport_p}/{league_p}/summary?event={event_id}"
+    headers = {"User-Agent": "Mozilla/5.0"}
+    bits = []
+
+    try:
+        res = requests.get(url, headers=headers, timeout=6)
+        if res.status_code != 200:
+            return bits
+        data = res.json()
+
+        for group in data.get("leaders") or []:
+            cat = group.get("displayName") or group.get("shortDisplayName") or "Leader"
+            for team_block in group.get("leaders") or []:
+                t_label = ((team_block.get("team") or {}).get("displayName") or "").lower()
+                if team_name.lower() in t_label or t_label in team_name.lower():
+                    top_list = team_block.get("leaders") or []
+                    if top_list:
+                        athlete = (top_list[0].get("athlete") or {}).get("displayName")
+                        val = top_list[0].get("displayValue")
+                        if athlete and val:
+                            bits.append(f"{cat} leader: {athlete} ({val})")
+                            break
+
+        team_injuries = []
+        for inj_group in data.get("injuries") or []:
+            t_label = ((inj_group.get("team") or {}).get("displayName") or "").lower()
+            if team_name.lower() in t_label or t_label in team_name.lower():
+                for entry in (inj_group.get("injuries") or [])[:3]:
+                    player = (entry.get("athlete") or {}).get("displayName")
+                    status = entry.get("status") or (entry.get("type") or {}).get("description")
+                    if player and status:
+                        team_injuries.append(f"{player} ({status})")
+        if team_injuries:
+            bits.append("Injuries: " + ", ".join(team_injuries))
+    except Exception:
+        pass
+
+    return bits
+
+def build_handicap_paragraph(leg, role_label):
+    if not leg:
+        return "No third candidate available in the -130 to +130 corridor."
+
+    team = leg["selected_team"]
+    odds = leg["selected_odds"]
+    matchup = leg["matchup"]
+    sport = leg["sport_name"]
+    prob = round((1 / american_to_decimal(leg["odds_val"])) * 100, 1)
+
+    rec_str = f" ({leg['selected_record']})" if leg.get("selected_record") else ""
+    opp_rec_str = f" ({leg['opponent_record']})" if leg.get("opponent_record") else ""
+    extra_bits = fetch_summary_handicap_bits(leg["sport_key"], leg.get("event_id"), team)
+
+    parts = [
+        f"{team}{rec_str} is priced at {odds} ({prob}% implied win probability) in a {sport} matchup ({matchup}{opp_rec_str})."
+    ]
+    if extra_bits:
+        parts.append("ESPN notes: " + "; ".join(extra_bits) + ".")
+    if role_label == "DROPPED":
+        parts.append("Distilled out of the final 2-leg card after cross-sport/metric ranking.")
+
+    return " ".join(parts)
+
+def save_parlay_to_supabase(leg1, leg2, dropped_leg, h1="", h2="", h3=""):
     eastern = ZoneInfo('America/New_York')
     event_date = datetime.now(eastern).strftime('%Y-%m-%d')
     endpoint = get_supabase_endpoint()
@@ -314,7 +409,10 @@ def save_parlay_to_supabase(leg1, leg2, dropped_leg):
     else:
         l3_str = "DROPPED: No third candidate available"
 
-    full_pick_payload = f"{l1_str} || {l2_str} || {l3_str}"
+    full_pick_payload = (
+        f"{l1_str} || {l2_str} || {l3_str} "
+        f"|| HANDICAP1: {h1} || HANDICAP2: {h2} || HANDICAP3: {h3}"
+    )
     combined_sport_label = f"{leg1['sport_name']} / {leg2['sport_name']}"
     combined_matchup_label = f"{leg1['matchup']} / {leg2['matchup']}"
     combined_odds_str = calculate_combined_american_odds(leg1['selected_odds'], leg2['selected_odds'])
@@ -398,7 +496,11 @@ def main():
     else:
         print("Distilled Leg 3: No third candidate available")
 
-    save_parlay_to_supabase(leg1, leg2, dropped_leg)
+    h1 = build_handicap_paragraph(leg1, "LEG1")
+    h2 = build_handicap_paragraph(leg2, "LEG2")
+    h3 = build_handicap_paragraph(dropped_leg, "DROPPED")
+
+    save_parlay_to_supabase(leg1, leg2, dropped_leg, h1, h2, h3)
 
 if __name__ == "__main__":
     main()
