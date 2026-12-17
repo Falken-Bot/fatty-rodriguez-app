@@ -38,7 +38,7 @@
             align-items: center;
             box-shadow: 0 15px 50px rgba(0,0,0,0.95);
         }
-        
+
         .logo-container {
             display: flex;
             flex-direction: column;
@@ -46,7 +46,7 @@
             gap: 20px;
             text-align: center;
         }
-        
+
         .fatty-badge-logo {
             width: 240px;
             height: 240px;
@@ -55,13 +55,13 @@
             object-fit: cover;
             box-shadow: 0 0 35px rgba(255, 215, 0, 0.6);
         }
-        
+
         .brand-title-group {
             display: flex;
             flex-direction: column;
             align-items: center;
         }
-        
+
         .brand-name {
             font-weight: 900;
             font-size: 38px;
@@ -73,7 +73,7 @@
             -webkit-background-clip: text;
             -webkit-text-fill-color: transparent;
         }
-        
+
         .brand-tagline {
             font-size: 12px;
             font-weight: 800;
@@ -92,7 +92,6 @@
             flex: 1;
         }
 
-        /* FLASHY EXECUTIVE RECORD HERO BANNER */
         .record-hero-banner {
             background: linear-gradient(135deg, #181820 0%, #0e0e12 100%);
             border: 2px solid var(--gold);
@@ -411,7 +410,6 @@
     </header>
 
     <div class="main-container">
-        <!-- FLASHY EXECUTIVE RECORD HERO -->
         <div class="record-hero-banner">
             <div class="record-hero-label">Executive System Win / Loss Record</div>
             <div id="hero-record-digits" class="record-hero-digits">0 - 0</div>
@@ -490,9 +488,8 @@
             }
         }
 
-        // Convert American odds string (e.g. "-110", "+120") to decimal odds
         function americanToDecimal(oddsStr) {
-            if (!oddsStr) return 1.909; // Default -110 standard
+            if (!oddsStr) return 1.909;
             const match = oddsStr.match(/([+-]?\d+)/);
             if (!match) return 1.909;
             const odds = parseInt(match[1], 10);
@@ -503,11 +500,10 @@
             }
         }
 
-        // Calculates combined 2-leg parlay odds and potential payout/profit
         function calculateCombinedOdds(l1Str, l2Str, wager = 2) {
             const match1 = (l1Str || '').match(/\(([+-]?\d+)\)/);
             const match2 = (l2Str || '').match(/\(([+-]?\d+)\)/);
-            
+
             const o1Str = match1 ? match1[1] : '-110';
             const o2Str = match2 ? match2[1] : '-110';
 
@@ -534,37 +530,18 @@
             };
         }
 
-        function generateDetailedRationale(sport, matchup, selection, oddsStr, isCut) {
-            const prob = calculateImpliedProb(oddsStr);
-            const dec = americanToDecimal(oddsStr);
-            const probText = prob ? prob.toFixed(1) + '%' : 'N/A';
-            const decText = dec ? dec.toFixed(2) : 'N/A';
-            const teamClean = selection.split('(')[0].replace("Pick:", "").trim();
-
-            const oddsMatch = (oddsStr || '').match(/([+-]?\d+)/);
-            const oddsNum = oddsMatch ? parseInt(oddsMatch[1], 10) : null;
-            const evenDist = oddsNum !== null
-                ? (oddsNum > 0 ? Math.abs(oddsNum - 100) : Math.abs(Math.abs(oddsNum) - 100))
-                : null;
-            const sweetSpot = oddsNum !== null && oddsNum >= -115 && oddsNum <= 105;
-            const probBonus = prob ? (prob * 0.1).toFixed(2) : '0.00';
-            const estScore = oddsNum !== null
-                ? (50 + 3.5 + (sweetSpot ? 4.0 : 0) + parseFloat(probBonus)).toFixed(2)
-                : 'N/A';
-            const sweetSpotText = sweetSpot
-                ? `It also earns the +4.0 sweet-spot bonus for sitting inside the -115 to +105 range.`
-                : `It did not receive the +4.0 sweet-spot bonus because the line falls outside the -115 to +105 range.`;
-
-            if (isCut) {
-                return `<strong>Why This Leg Was Distilled Out:</strong> ${teamClean} (${oddsStr || 'N/A'}, ${decText} decimal) entered the candidate pool inside the -130 to +130 even-money corridor at ${evenDist !== null ? evenDist + ' cents' : 'N/A'} off even money, carrying an implied win probability of ${probText} and a model score of ${estScore} (50.0 base + 3.5 corridor + ${sweetSpot ? '4.0' : '0.0'} sweet spot + ${probBonus} probability bonus). ${sweetSpotText} Even though it qualified on odds, it was cut because the system only locks a 2-leg cross-sport parlay and had to prioritize the top two distinct-sport scores.`;
+        function generateDetailedRationale(sport, matchup, selection, oddsStr, isCut, handicapText = '') {
+            if (handicapText) {
+                return `<strong>Handicap Writeup:</strong> ${handicapText}`;
             }
-
-            return `<strong>Why This Pick Was Selected:</strong> ${teamClean} (${oddsStr || 'N/A'}, ${decText} decimal) was pulled from the ${sport} slate because it qualified within the -130 to +130 even-money corridor, sitting ${evenDist !== null ? evenDist + ' cents' : 'N/A'} off even money with a ${probText} implied win probability. Using the scoring formula (50.0 base + 3.5 corridor + ${sweetSpot ? '4.0' : '0.0'} sweet spot + ${probBonus} probability bonus), it finished with a model score of <strong>${estScore}</strong>. ${sweetSpotText} That score secured one of the two locked spots under the cross-sport parlay rule.`;
+            const prob = calculateImpliedProb(oddsStr);
+            const probText = prob ? prob.toFixed(1) + '%' : 'N/A';
+            return `<strong>Matchup &amp; Price:</strong> ${selection} (${sport}, ${matchup}) at ${oddsStr || 'N/A'} (${probText} implied win probability). No ESPN handicap writeup was attached to this pick record.`;
         }
 
-        function renderPickBox(rawLegStr, isCut = false) {
+        function renderPickBox(rawLegStr, isCut = false, handicapText = '') {
             let cleanStr = (rawLegStr || '').replace(/^(LEG1?:|LEG2?:|DROPPED:)/, '').trim();
-            
+
             if (!cleanStr || cleanStr.includes('Single-sport') || cleanStr.includes('No active')) {
                 return `
                     <div class="leg-header-row">
@@ -582,7 +559,7 @@
             let oddsMatch = selection.match(/\(([+-]?\d+)\)/);
             let oddsStr = oddsMatch ? oddsMatch[1] : '';
 
-            let rationaleHTML = generateDetailedRationale(sport, matchup, selection, oddsStr, isCut);
+            let rationaleHTML = generateDetailedRationale(sport, matchup, selection, oddsStr, isCut, handicapText);
 
             return `
                 <div class="leg-header-row">
@@ -598,19 +575,20 @@
         }
 
         function parsePickString(rawPick) {
-            if (!rawPick) return { l1: '', l2: '', l3: '' };
-            if (rawPick.includes('||')) {
-                const parts = rawPick.split('||');
-                return {
-                    l1: parts[0] ? parts[0].trim() : '',
-                    l2: parts[1] ? parts[1].trim() : '',
-                    l3: parts[2] ? parts[2].trim() : ''
-                };
-            }
+            if (!rawPick) return { l1: '', l2: '', l3: '', h1: '', h2: '', h3: '' };
+            const chunks = rawPick.split('||').map(p => p.trim());
+            const legs = chunks.filter(c => !c.startsWith('HANDICAP'));
+            const getHandicap = (prefix) => {
+                const found = chunks.find(c => c.startsWith(prefix));
+                return found ? found.replace(prefix, '').trim() : '';
+            };
             return {
-                l1: rawPick,
-                l2: '',
-                l3: ''
+                l1: legs[0] || '',
+                l2: legs[1] || '',
+                l3: legs[2] || '',
+                h1: getHandicap('HANDICAP1:'),
+                h2: getHandicap('HANDICAP2:'),
+                h3: getHandicap('HANDICAP3:')
             };
         }
 
@@ -651,13 +629,15 @@
                 const cardClass = isWin ? 'win-card' : (isLoss ? 'loss-card' : '');
                 const statusClass = isWin ? 'status-pill-win' : (isLoss ? 'status-pill-loss' : '');
 
+                const cleanLegsOnly = [b.parsed.l1, b.parsed.l2, b.parsed.l3].filter(Boolean).join(' || ');
+
                 return `
                     <div class="history-card ${cardClass}">
                         <div class="history-header">
                             <span>DATE: ${b.event_date || 'Past'} &nbsp;|&nbsp; PARLAY ODDS: ${b.parlayMath.oddsFormatted}</span>
                             <span>STATUS: <span class="${statusClass}">${b.stFormatted}</span> &nbsp;|&nbsp; RUNNING RECORD: ${b.runningRecordStr}</span>
                         </div>
-                        <div class="history-summary">${b.pick || 'No pick data'}</div>
+                        <div class="history-summary">${cleanLegsOnly || b.pick || 'No pick data'}</div>
                     </div>
                 `;
             }).join('');
@@ -698,7 +678,6 @@
                     const latest = rawBets[rawBets.length - 1];
                     currentLatestId = latest.id;
 
-                    // Compute chronological progressive running records & PnL
                     let runningWins = 0;
                     let runningLosses = 0;
                     let runningPushes = 0;
@@ -732,14 +711,12 @@
                         };
                     });
 
-                    // Update Top Hero Banner with Final Tally
                     const totalDecided = runningWins + runningLosses;
                     const winPct = totalDecided > 0 ? ((runningWins / totalDecided) * 100).toFixed(1) + '%' : '0.0%';
                     const pnlSign = totalPnL >= 0 ? '+' : '-';
                     setTextIfExists('hero-record-digits', `${runningWins} - ${runningLosses}${runningPushes > 0 ? ` (${runningPushes}P)` : ''}`);
                     setTextIfExists('hero-record-pct', `WIN RATE: ${winPct} | P/L: ${pnlSign}$${Math.abs(totalPnL).toFixed(2)}`);
 
-                    // Latest active bet rendering
                     const latestProc = processedBets[processedBets.length - 1];
                     const wagerAmount = Number(latestProc.wager_amount || 2).toFixed(2);
                     const eventDate = latestProc.event_date || 'Today';
@@ -751,32 +728,30 @@
                                     <span>FATTY'S 2-LEG PARLAY (${latestProc.parlayMath.oddsFormatted})</span>
                                     <span>$${wagerAmount} WAGER &rarr; PAYOUT: ${latestProc.parlayMath.payoutFormatted}</span>
                                 </h3>
-                                
+
                                 <div class="leg-box active-leg">
-                                    ${renderPickBox(latestProc.parsed.l1, false)}
+                                    ${renderPickBox(latestProc.parsed.l1, false, latestProc.parsed.h1)}
                                 </div>
 
                                 <div class="leg-box active-leg">
-                                    ${renderPickBox(latestProc.parsed.l2, false)}
+                                    ${renderPickBox(latestProc.parsed.l2, false, latestProc.parsed.h2)}
                                 </div>
 
                                 <div class="leg-box cut-leg">
-                                    ${renderPickBox(latestProc.parsed.l3, true)}
+                                    ${renderPickBox(latestProc.parsed.l3, true, latestProc.parsed.h3)}
                                 </div>
 
                                 <div class="distill-reason">
-                                    <strong>Date Locked:</strong> ${eventDate} &nbsp;|&nbsp; 
-                                    <strong>System Status:</strong> <span style="color: var(--gold);">${latestProc.stFormatted}</span> &nbsp;|&nbsp; 
+                                    <strong>Date Locked:</strong> ${eventDate} &nbsp;|&nbsp;
+                                    <strong>System Status:</strong> <span style="color: var(--gold);">${latestProc.stFormatted}</span> &nbsp;|&nbsp;
                                     <strong>Est. Profit:</strong> <span style="color: #34D399;">${latestProc.parlayMath.profitFormatted}</span>
                                 </div>
                             </div>
                         `;
                     }
 
-                    // Render Historical Archive (most recent first, trailing 10 by default, expandable)
                     cachedHistoryBets = processedBets.slice(0, -1).reverse();
                     renderHistoryList();
-
                 } else {
                     if (parlayContainer) {
                         parlayContainer.innerHTML = `<div class="parlay-card"><p>No bets returned from database query.</p></div>`;
@@ -829,7 +804,7 @@
 
                 const pollInterval = setInterval(async () => {
                     elapsedSeconds += 3;
-                    
+
                     try {
                         const newBets = await fetchAllBets();
                         if (newBets.length > 0 && newBets[newBets.length - 1].id !== initialId) {
