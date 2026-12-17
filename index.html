@@ -563,21 +563,23 @@
             };
         }
 
-        async function fetchAllBets() {
-            let url = `${SUPABASE_URL}/rest/v1/bets?select=*&order=id.asc&limit=50`;
-            let response = await fetch(url, {
-                cache: 'no-store',
-                headers: {
-                    "apikey": SUPABASE_KEY,
-                    "Authorization": `Bearer ${SUPABASE_KEY}`
-                }
-            });
-            if (!response.ok) {
-                throw new Error(`Supabase Error ${response.status}: ${await response.text()}`);
-            }
-            let bets = await response.json();
-            return Array.isArray(bets) ? bets : [];
+async function fetchAllBets() {
+    // Order descending by id and increase limit so newer rows aren't cut off at 50
+    let url = `${SUPABASE_URL}/rest/v1/bets?select=*&order=id.desc&limit=200`;
+    let response = await fetch(url, {
+        cache: 'no-store',
+        headers: {
+            "apikey": SUPABASE_KEY,
+            "Authorization": `Bearer ${SUPABASE_KEY}`
         }
+    });
+    if (!response.ok) {
+        throw new Error(`Supabase Error ${response.status}: ${await response.text()}`);
+    }
+    let bets = await response.json();
+    // Reverse back to ascending order so running record math stays chronological
+    return Array.isArray(bets) ? bets.reverse() : [];
+}
 
         async function loadTerminalData() {
             const todayStr = getTodayStrET();
